@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useContext } from "react";
 import {
   View,
   Text,
@@ -11,13 +11,19 @@ import {
   TextInput,
   Image,
   PanResponder,
-  BackHandler
+  BackHandler,
+  Pressable,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Picker } from '@react-native-picker/picker';
+import { Picker } from "@react-native-picker/picker";
+
+// IMPORTANTE: para usar el tema
+import { ThemeContext } from "../context/ThemeContext";
 
 export default function PetsScreen() {
+  const { colors, isDarkMode } = useContext(ThemeContext);
+
   const [pets, setPets] = useState([]);
   const fadeAnim = useRef([]).current;
 
@@ -25,7 +31,6 @@ export default function PetsScreen() {
   const [detailVisible, setDetailVisible] = useState(false);
   const [selectedPet, setSelectedPet] = useState(null);
 
-  // Formulario
   const [name, setName] = useState("");
   const [age, setAge] = useState("");
   const [image, setImage] = useState(null);
@@ -35,7 +40,7 @@ export default function PetsScreen() {
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState("all");
 
-  // Cargar datos
+  // Cargar pets
   useEffect(() => {
     (async () => {
       const saved = await AsyncStorage.getItem("pets");
@@ -55,9 +60,10 @@ export default function PetsScreen() {
         }).start();
       });
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Cerrar modal con botón atrás
+  // Cerrar modal con botón atrás (hardware)
   useEffect(() => {
     const backAction = () => {
       if (modalVisible) {
@@ -79,7 +85,9 @@ export default function PetsScreen() {
   }, [modalVisible, detailVisible]);
 
   const openModal = () => {
-    clearForm();
+    // si abrimos para NUEVA mascota -> limpiar
+    if (!selectedPet) clearForm();
+    setSelectedPet(null);
     setModalVisible(true);
   };
 
@@ -96,29 +104,47 @@ export default function PetsScreen() {
     setOtherType("");
   };
 
-  // Elegir imagen
+  // GALERÍA
   const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      allowsEditing: true,
-      quality: 1,
-    });
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert("Permiso denegado", "Activa la galería para continuar.");
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        allowsEditing: true,
+        quality: 0.8,
+      });
 
-    if (!result.canceled) {
-      setImage(result.assets[0].uri);
+      if (!result.canceled) {
+        setImage(result.assets[0].uri);
+      }
+    } catch (e) {
+      console.log("pickImage error:", e);
     }
   };
 
+  // CÁMARA
   const takePhoto = async () => {
-    const result = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      quality: 1,
-    });
-    if (!result.canceled) {
-      setImage(result.assets[0].uri);
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert("Permiso denegado", "Activa la cámara para continuar.");
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: true,
+        quality: 0.8,
+      });
+      if (!result.canceled) {
+        setImage(result.assets[0].uri);
+      }
+    } catch (e) {
+      console.log("takePhoto error:", e);
     }
   };
 
-  // Guardar nueva mascota
   const addPet = async () => {
     if (!name.trim()) return Alert.alert("Error", "El nombre es obligatorio");
     if (!age.trim()) return Alert.alert("Error", "La edad es obligatoria");
@@ -153,14 +179,10 @@ export default function PetsScreen() {
   };
 
   const confirmDelete = (pet) => {
-    Alert.alert(
-      "¿Eliminar mascota?",
-      `Estás a punto de eliminar a ${pet.name}`,
-      [
-        { text: "Cancelar", style: "cancel" },
-        { text: "Eliminar", style: "destructive", onPress: () => removePet(pet) },
-      ]
-    );
+    Alert.alert("¿Eliminar mascota?", `Estás a punto de eliminar a ${pet.name}`, [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Eliminar", style: "destructive", onPress: () => removePet(pet) },
+    ]);
   };
 
   const removePet = async (pet) => {
@@ -175,13 +197,10 @@ export default function PetsScreen() {
     return {
       pan,
       responder: PanResponder.create({
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          Math.abs(gesture.dx) > 10,
-
+        onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 10,
         onPanResponderMove: (_, gesture) => {
           pan.setValue({ x: gesture.dx, y: 0 });
         },
-
         onPanResponderRelease: (_, gesture) => {
           if (gesture.dx < -120) {
             confirmDelete(pet);
@@ -196,34 +215,42 @@ export default function PetsScreen() {
     };
   };
 
-  const filteredPets = pets.filter(pet => {
+  const filteredPets = pets.filter((pet) => {
     const matchesSearch = pet.name.toLowerCase().includes(search.toLowerCase());
-    const matchesType = filterType === "all" ? true : pet.type === filterType || (filterType==="otro" && pet.type !== "perro" && pet.type !== "gato");
+    const matchesType =
+      filterType === "all"
+        ? true
+        : pet.type === filterType ||
+          (filterType === "otro" && pet.type !== "perro" && pet.type !== "gato");
     return matchesSearch && matchesType;
   });
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Tus Mascotas</Text>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Text style={[styles.title, { color: colors.text }]}>Tus Mascotas</Text>
 
-      {/* Búsqueda */}
       <TextInput
         placeholder="Buscar por nombre..."
-        style={styles.searchInput}
+        placeholderTextColor={isDarkMode ? "#BBB" : "#555"}
+        style={[styles.searchInput, { backgroundColor: colors.card, color: colors.text }]}
         value={search}
         onChangeText={setSearch}
       />
 
-      {/* Filtros */}
       <View style={styles.filterRow}>
-        {["all","perro","gato","otro"].map(f => (
+        {["all", "perro", "gato", "otro"].map((f) => (
           <TouchableOpacity
             key={f}
-            style={[styles.filterBtn, filterType===f && styles.filterBtnActive]}
+            style={[
+              styles.filterBtn,
+              { backgroundColor: colors.card },
+              filterType === f && { backgroundColor: colors.primary },
+            ]}
             onPress={() => setFilterType(f)}
+            activeOpacity={0.85}
           >
-            <Text style={filterType===f ? styles.filterTextActive : styles.filterText}>
-              {f==="all" ? "Todos" : f.charAt(0).toUpperCase()+f.slice(1)}
+            <Text style={{ color: filterType === f ? "#fff" : colors.text, fontWeight: "700" }}>
+              {f === "all" ? "Todos" : f.charAt(0).toUpperCase() + f.slice(1)}
             </Text>
           </TouchableOpacity>
         ))}
@@ -240,7 +267,8 @@ export default function PetsScreen() {
               style={[
                 styles.card,
                 {
-                  opacity: fadeAnim[i],
+                  backgroundColor: colors.card,
+                  opacity: fadeAnim[i] ?? 1,
                   transform: [
                     {
                       translateX: pan.x.interpolate({
@@ -253,38 +281,39 @@ export default function PetsScreen() {
               ]}
             >
               <Image source={{ uri: pet.image }} style={styles.petImage} />
-              <Text style={styles.petName}>{pet.name}</Text>
-              <Text style={styles.petDetail}>Edad: {pet.age} años</Text>
-              <Text style={styles.petDetail}>Tipo: {pet.type}</Text>
+              <Text style={[styles.petName, { color: colors.text }]}>{pet.name}</Text>
+              <Text style={[styles.petDetail, { color: colors.text }]}>Edad: {pet.age} años</Text>
+              <Text style={[styles.petDetail, { color: colors.text }]}>Tipo: {pet.type}</Text>
 
               <View style={styles.cardButtons}>
                 <TouchableOpacity
+                  style={[styles.viewBtn, { backgroundColor: colors.primary }]}
                   onPress={() => {
                     setSelectedPet(pet);
                     setDetailVisible(true);
                   }}
-                  style={styles.viewBtn}
                 >
                   <Text style={{ color: "#fff" }}>Ver</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                  style={[styles.editBtn, { backgroundColor: isDarkMode ? "#F59E0B" : "#FFA726" }]}
                   onPress={() => {
+                    setSelectedPet(pet);
                     setName(pet.name);
                     setAge(pet.age);
                     setImage(pet.image);
-                    setPetType(pet.type==="perro"||pet.type==="gato"?pet.type:"otro");
-                    setOtherType(pet.type!=="perro" && pet.type!=="gato"?pet.type:"" );
+                    setPetType(pet.type === "perro" || pet.type === "gato" ? pet.type : "otro");
+                    if (pet.type !== "perro" && pet.type !== "gato") setOtherType(pet.type);
                     setModalVisible(true);
                   }}
-                  style={styles.editBtn}
                 >
                   <Text style={{ color: "#fff" }}>Editar</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                  style={[styles.deleteBtn, { backgroundColor: "#e53935" }]}
                   onPress={() => confirmDelete(pet)}
-                  style={styles.deleteBtn}
                 >
                   <Text style={{ color: "#fff" }}>Eliminar</Text>
                 </TouchableOpacity>
@@ -294,125 +323,152 @@ export default function PetsScreen() {
         })}
       </ScrollView>
 
-      {/* Botón flotante agregar */}
-      <TouchableOpacity onPress={openModal} style={styles.floatingBtn}>
+      {/* Botón flotante */}
+      <TouchableOpacity
+        style={[styles.floatingBtn, { backgroundColor: colors.primary }]}
+        onPress={() => {
+          // asegurar que form esté limpio para nueva mascota
+          setSelectedPet(null);
+          clearForm();
+          setModalVisible(true);
+        }}
+        activeOpacity={0.9}
+      >
         <Text style={styles.floatingBtnText}>+</Text>
       </TouchableOpacity>
 
-      {/* MODAL AGREGAR/EDITAR */}
-      <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={closeModal} presentationStyle="pageSheet" >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>{selectedPet ? "Editar Mascota" : "Nueva Mascota"}</Text>
+      {/* Modal agregar/editar */}
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={closeModal}
+      >
+        <Pressable style={styles.modalContainer} onPress={closeModal}>
+          <Pressable style={[styles.modalBox, { backgroundColor: colors.card }]} onPress={(e) => e.stopPropagation()}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              {selectedPet ? "Editar Mascota" : "Nueva Mascota"}
+            </Text>
 
             <TextInput
               placeholder="Nombre"
-              style={styles.input}
+              placeholderTextColor={isDarkMode ? "#AAA" : "#666"}
+              style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
               value={name}
               onChangeText={setName}
             />
 
             <TextInput
               placeholder="Edad"
-              keyboardType="numeric"
-              style={styles.input}
+              placeholderTextColor={isDarkMode ? "#AAA" : "#666"}
+              style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
               value={age}
               onChangeText={setAge}
+              keyboardType="numeric"
             />
 
-            {/* Picker de tipo */}
             <Picker
               selectedValue={petType}
               onValueChange={(v) => setPetType(v)}
-              style={styles.picker}
+              style={[styles.picker, { backgroundColor: colors.background }]}
             >
               <Picker.Item label="Perro" value="perro" />
               <Picker.Item label="Gato" value="gato" />
               <Picker.Item label="Otro" value="otro" />
             </Picker>
 
-            {petType==="otro" && (
+            {petType === "otro" && (
               <TextInput
                 placeholder="Especificar mascota"
-                style={styles.input}
+                placeholderTextColor={isDarkMode ? "#AAA" : "#666"}
+                style={[styles.input, { backgroundColor: colors.background, color: colors.text }]}
                 value={otherType}
                 onChangeText={setOtherType}
               />
             )}
 
-            <TouchableOpacity onPress={pickImage} style={styles.imagePicker}>
-              <Text style={{ color: "#555" }}>
-                {image ? "Imagen seleccionada ✔" : "Seleccionar imagen"}
-              </Text>
-            </TouchableOpacity>
+            {/* Imagen seleccionada preview */}
+            {image && <Image source={{ uri: image }} style={styles.previewImage} />}
 
-            <TouchableOpacity onPress={takePhoto} style={styles.imagePicker}>
-              <Text style={{ color: "#555" }}>Tomar foto</Text>
-            </TouchableOpacity>
+            {/* Botones imagen: Galería + Cámara */}
+            <View style={styles.imageBtnRow}>
+              <TouchableOpacity
+                style={[styles.imagePicker, { backgroundColor: colors.primary }]}
+                onPress={pickImage}
+              >
+                <Text style={{ color: "#fff", fontWeight: "700" }}>Subir foto</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.imagePicker, { backgroundColor: isDarkMode ? "#374151" : "#6B7280" }]}
+                onPress={takePhoto}
+              >
+                <Text style={{ color: "#fff", fontWeight: "700" }}>Tomar foto</Text>
+              </TouchableOpacity>
+            </View>
 
             <View style={styles.modalButtons}>
-              <TouchableOpacity style={styles.cancelBtn} onPress={closeModal}>
+              <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: "#777" }]} onPress={closeModal}>
                 <Text style={{ color: "#fff" }}>Cancelar</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.saveBtn}
-                onPress={() => selectedPet ? editPet(pets.indexOf(selectedPet)) : addPet()}
+                style={[styles.saveBtn, { backgroundColor: colors.primary }]}
+                onPress={() => {
+                  if (selectedPet) {
+                    const index = pets.findIndex((p) => p === selectedPet);
+                    editPet(index);
+                  } else {
+                    addPet();
+                  }
+                }}
               >
                 <Text style={{ color: "#fff" }}>Guardar</Text>
               </TouchableOpacity>
             </View>
-          </View>
-        </View>
+          </Pressable>
+        </Pressable>
       </Modal>
 
-      {/* MODAL DETALLES */}
-      <Modal visible={detailVisible} transparent animationType="fade">
-        <View style={styles.modalContainer}>
-          <View style={styles.detailBox}>
+      {/* Modal detalles */}
+      <Modal visible={detailVisible} transparent animationType="fade" onRequestClose={() => setDetailVisible(false)}>
+        <Pressable style={styles.modalContainer} onPress={() => setDetailVisible(false)}>
+          <Pressable style={[styles.detailBox, { backgroundColor: colors.card }]} onPress={(e) => e.stopPropagation()}>
             {selectedPet && (
               <>
                 <Image source={{ uri: selectedPet.image }} style={styles.detailImage} />
-                <Text style={styles.detailName}>{selectedPet.name}</Text>
-                <Text style={styles.detailAge}>{selectedPet.age} años</Text>
-                <Text style={styles.detailAge}>Tipo: {selectedPet.type}</Text>
+                <Text style={[styles.detailName, { color: colors.text }]}>{selectedPet.name}</Text>
+                <Text style={[styles.detailAge, { color: colors.text }]}>{selectedPet.age} años</Text>
+                <Text style={[styles.detailAge, { color: colors.text }]}>Tipo: {selectedPet.type}</Text>
 
-                <TouchableOpacity
-                  style={styles.closeBtn}
-                  onPress={() => setDetailVisible(false)}
-                >
+                <TouchableOpacity style={[styles.closeBtn, { backgroundColor: colors.primary }]} onPress={() => setDetailVisible(false)}>
                   <Text style={{ color: "#fff" }}>Cerrar</Text>
                 </TouchableOpacity>
               </>
             )}
-          </View>
-        </View>
+          </Pressable>
+        </Pressable>
       </Modal>
     </View>
   );
 }
 
-//////////////////////////////////////////////////////////////////
-// ESTILOS
-//////////////////////////////////////////////////////////////////
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: "center", paddingTop: 24, backgroundColor: "#F4F7FE" },
-  title: { fontSize: 28, fontWeight: "700", color: "#333", marginBottom: 12 },
-  list: { alignItems: "center", paddingBottom: 80 },
+  container: { flex: 1, alignItems: "center", paddingTop: 24 },
 
-  searchInput: { width: "90%", padding: 12, borderRadius: 12, backgroundColor: "#E8EAFF", marginBottom: 8 },
+  title: { fontSize: 28, fontWeight: "700", marginBottom: 12, marginTop: 15 },
+
+  searchInput: { width: "90%", padding: 12, borderRadius: 12, marginBottom: 8 },
 
   filterRow: { flexDirection: "row", marginBottom: 12 },
-  filterBtn: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 12, backgroundColor: "#DDD", marginHorizontal: 4 },
-  filterBtnActive: { backgroundColor: "#4CAF50" },
-  filterText: { color: "#333", fontWeight: "600" },
-  filterTextActive: { color: "#fff", fontWeight: "700" },
+  filterBtn: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 12, marginHorizontal: 4 },
+
+  list: { alignItems: "center", paddingBottom: 80 },
 
   card: {
     width: 330,
     padding: 16,
     borderRadius: 16,
-    backgroundColor: "#fff",
     marginVertical: 8,
     alignItems: "center",
     elevation: 3,
@@ -431,7 +487,7 @@ const styles = StyleSheet.create({
   },
 
   petName: { fontWeight: "700", fontSize: 20, marginTop: 4 },
-  petDetail: { marginTop: 4, color: "#666" },
+  petDetail: { marginTop: 4 },
 
   cardButtons: {
     flexDirection: "row",
@@ -440,21 +496,20 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
 
-  deleteBtn: { backgroundColor: "#e53935", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 },
-  viewBtn: { backgroundColor: "#1E88E5", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 },
-  editBtn: { backgroundColor: "#FFA726", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 },
+  deleteBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 },
+  viewBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 },
+  editBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 },
 
   floatingBtn: {
     position: "absolute",
     bottom: 25,
     right: 25,
-    backgroundColor: "#4CAF50",
     width: 60,
     height: 60,
     borderRadius: 30,
     justifyContent: "center",
     alignItems: "center",
-    elevation: 4,
+    elevation: 6,
   },
   floatingBtnText: { color: "#fff", fontSize: 36, marginTop: -4 },
 
@@ -465,34 +520,52 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 20,
   },
+
   modalBox: {
     width: "100%",
-    backgroundColor: "#fff",
-    padding: 20,
-    borderRadius: 16,
+    padding: 18,
+    borderRadius: 14,
   },
-  modalTitle: { fontSize: 22, fontWeight: "700", marginBottom: 10 },
+  modalTitle: { fontSize: 20, fontWeight: "700", marginBottom: 10 },
+
   input: {
-    backgroundColor: "#F1F1F1",
     padding: 12,
     borderRadius: 12,
     marginVertical: 8,
   },
-  picker: { backgroundColor: "#F1F1F1", borderRadius: 12, marginVertical: 8 },
+  picker: {
+    borderRadius: 12,
+    marginVertical: 8,
+  },
+
+  previewImage: {
+    width: 120,
+    height: 120,
+    borderRadius: 10,
+    alignSelf: "center",
+    marginTop: 8,
+    marginBottom: 8,
+  },
+
+  imageBtnRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+
   imagePicker: {
-    padding: 14,
-    backgroundColor: "#E3F2FD",
+    flex: 1,
+    padding: 12,
     borderRadius: 12,
     alignItems: "center",
     marginTop: 10,
+    marginHorizontal: 4,
   },
-  modalButtons: { flexDirection: "row", justifyContent: "space-between", marginTop: 20 },
-  cancelBtn: { backgroundColor: "#888", padding: 12, borderRadius: 12, width: "48%", alignItems: "center" },
-  saveBtn: { backgroundColor: "#4CAF50", padding: 12, borderRadius: 12, width: "48%", alignItems: "center" },
 
-  detailBox: { width: "85%", backgroundColor: "#fff", padding: 20, borderRadius: 20, alignItems: "center" },
+  modalButtons: { flexDirection: "row", justifyContent: "space-between", marginTop: 16 },
+  cancelBtn: { padding: 12, borderRadius: 12, width: "48%", alignItems: "center" },
+  saveBtn: { padding: 12, borderRadius: 12, width: "48%", alignItems: "center" },
+
+  detailBox: { width: "85%", padding: 18, borderRadius: 14, alignItems: "center" },
   detailImage: { width: 140, height: 140, borderRadius: 70, borderWidth: 3, borderColor: "#90CAF9", marginBottom: 10 },
-  detailName: { fontSize: 26, fontWeight: "700", marginTop: 5 },
-  detailAge: { fontSize: 18, color: "#555", marginBottom: 20 },
-  closeBtn: { backgroundColor: "#1E88E5", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12 },
+  detailName: { fontSize: 22, fontWeight: "700", marginTop: 5 },
+  detailAge: { fontSize: 16, marginBottom: 12 },
+
+  closeBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, marginTop: 8 },
 });

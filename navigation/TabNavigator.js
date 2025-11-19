@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import HomeScreen from '../screens/HomeScreen';
 import PetsScreen from '../screens/PetsScreen';
@@ -6,38 +6,43 @@ import CalendarScreen from '../screens/CalendarScreen';
 import MapScreen from '../screens/MapScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import { Ionicons } from '@expo/vector-icons';
+import { ThemeContext } from "../context/ThemeContext";
 
 const Tab = createBottomTabNavigator();
 
-export default function TabNavigator({ darkMode, setDarkMode }) {
-  const activeColor = '#4CAF50';
-  const inactiveColor = darkMode ? '#aaa' : '#666';
+export default function TabNavigator() {
+
+  const { colors, isDarkMode } = useContext(ThemeContext);
 
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarIcon: ({ color, size }) => {
-          let iconName = 'home-outline';
-          if (route.name === 'Inicio') iconName = 'home-outline';
-          if (route.name === 'MisMascotas') iconName = 'paw-outline';
-          if (route.name === 'Calendario') iconName = 'calendar-outline';
-          if (route.name === 'Mapa') iconName = 'map-outline';
-          if (route.name === 'Perfil') iconName = 'person-outline';
-          return <Ionicons name={iconName} size={24} color={color} />;
+        tabBarStyle: {
+          paddingBottom: 6,
+          height: 60,
+          backgroundColor: colors.card,
         },
-        tabBarActiveTintColor: activeColor,
-        tabBarInactiveTintColor: inactiveColor,
-        tabBarStyle: { paddingBottom: 6, height: 60 },
+        tabBarActiveTintColor: "#4CAF50",
+        tabBarInactiveTintColor: isDarkMode ? "#bbb" : "#555",
+        tabBarIcon: ({ color }) => {
+          let icon = "home-outline";
+
+          if (route.name === "Inicio") icon = "home-outline";
+          if (route.name === "MisMascotas") icon = "paw-outline";
+          if (route.name === "Calendario") icon = "calendar-outline";
+          if (route.name === "Mapa") icon = "map-outline";
+          if (route.name === "Perfil") icon = "person-outline";
+
+          return <Ionicons name={icon} size={24} color={color} />;
+        },
       })}
     >
       <Tab.Screen name="Inicio" component={HomeScreen} />
-      <Tab.Screen name="MisMascotas" component={PetsScreen} options={{ title: 'Mis Mascotas' }} />
+      <Tab.Screen name="MisMascotas" component={PetsScreen} options={{ title: "Mis Mascotas" }} />
       <Tab.Screen name="Calendario" component={CalendarScreen} />
       <Tab.Screen name="Mapa" component={MapScreen} />
-      <Tab.Screen name="Perfil">
-        {() => <ProfileScreen darkMode={darkMode} setDarkMode={setDarkMode} />}
-      </Tab.Screen>
+      <Tab.Screen name="Perfil" component={ProfileScreen} />
     </Tab.Navigator>
   );
 }
